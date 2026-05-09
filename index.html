@@ -207,6 +207,7 @@
       filter: blur(90px);
       opacity: 0.3;
       pointer-events: none;
+      will-change: transform;
     }
     .blob-1 {
       width: 500px; height: 500px;
@@ -275,6 +276,7 @@
       opacity: 0;
       transform: translateY(40px);
       animation: letterReveal 0.6s forwards;
+      will-change: opacity, transform;
     }
 
     @keyframes letterReveal {
@@ -304,6 +306,8 @@
       cursor: pointer;
       transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
       display: inline-block;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
     }
     .btn-primary {
       background: var(--purple);
@@ -412,6 +416,7 @@
       width: max-content;
       animation: carouselScroll 40s linear infinite;
       padding: 1rem 0;
+      will-change: transform;
     }
     .carousel-track:hover { animation-play-state: paused; }
 
@@ -735,6 +740,42 @@
       .stat-number { font-size: 3rem; }
       .contact-buttons { flex-direction: column; align-items: center; }
     }
+
+    /* ───────────────────────────────────────
+       TOUCH / MOBILE PERFORMANCE
+    ─────────────────────────────────────── */
+    @media (pointer: coarse) {
+      /* hide mouse-only cursor elements */
+      #cursor, #cursor-ring { display: none !important; }
+      body { cursor: auto; }
+
+      /* cheaper blobs — blur is the #1 GPU killer on mobile */
+      .blob { filter: blur(40px); opacity: 0.2; }
+      .contact-blob { filter: blur(60px); opacity: 0.15; }
+
+      /* faster reveal so content appears quicker */
+      .reveal { transition: opacity 0.45s ease, transform 0.45s ease; }
+
+      /* nav links easier to tap */
+      .nav-links li a { padding: 1.1rem 1.5rem; font-size: 1rem; }
+
+      /* lightbox nav buttons bigger tap target */
+      .lb-prev, .lb-next { font-size: 2rem; padding: 0.75rem 1.1rem; }
+      .lb-close { font-size: 2.5rem; top: 1rem; right: 1rem; }
+
+      /* remove grab cursor on carousel (touch scrolls natively) */
+      .carousel-wrapper { cursor: default; }
+
+      /* instant tap response — remove 300ms delay on all links */
+      a, button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+      /* title letters: skip stagger animation on mobile — show immediately */
+      .letter {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -903,6 +944,9 @@
   </footer>
 
   <script>
+    /* detect touch device once — used to skip mouse-only features */
+    const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+
     /* ───────────────────────────────────────
        CAROUSEL IMAGES
     ─────────────────────────────────────── */
@@ -977,25 +1021,27 @@
     });
 
     /* ───────────────────────────────────────
-       CUSTOM CURSOR
+       CUSTOM CURSOR (desktop only)
     ─────────────────────────────────────── */
-    const cursor     = document.getElementById('cursor');
-    const cursorRing = document.getElementById('cursor-ring');
+    if (!isTouch) {
+      const cursor     = document.getElementById('cursor');
+      const cursorRing = document.getElementById('cursor-ring');
 
-    document.addEventListener('mousemove', function(e) {
-      cursor.style.left     = e.clientX + 'px';
-      cursor.style.top      = e.clientY + 'px';
-      cursorRing.style.left = e.clientX + 'px';
-      cursorRing.style.top  = e.clientY + 'px';
-    });
+      document.addEventListener('mousemove', function(e) {
+        cursor.style.left     = e.clientX + 'px';
+        cursor.style.top      = e.clientY + 'px';
+        cursorRing.style.left = e.clientX + 'px';
+        cursorRing.style.top  = e.clientY + 'px';
+      });
 
-    function addCursorExpand() { document.body.classList.add('cursor-expanded'); }
-    function removeCursorExpand() { document.body.classList.remove('cursor-expanded'); }
+      function addCursorExpand() { document.body.classList.add('cursor-expanded'); }
+      function removeCursorExpand() { document.body.classList.remove('cursor-expanded'); }
 
-    document.querySelectorAll('a, button, .skill-tag, .carousel-track img').forEach(el => {
-      el.addEventListener('mouseenter', addCursorExpand);
-      el.addEventListener('mouseleave', removeCursorExpand);
-    });
+      document.querySelectorAll('a, button, .skill-tag, .carousel-track img').forEach(el => {
+        el.addEventListener('mouseenter', addCursorExpand);
+        el.addEventListener('mouseleave', removeCursorExpand);
+      });
+    }
 
     /* ───────────────────────────────────────
        HERO LETTER ANIMATION
@@ -1023,52 +1069,54 @@
     });
 
     /* ───────────────────────────────────────
-       PARTICLE CANVAS
+       PARTICLE CANVAS (desktop only)
     ─────────────────────────────────────── */
-    const canvas = document.getElementById('particles');
-    const ctx    = canvas.getContext('2d');
+    if (!isTouch) {
+      const canvas = document.getElementById('particles');
+      const ctx    = canvas.getContext('2d');
 
-    function resizeCanvas() {
-      canvas.width  = window.innerWidth;
-      canvas.height = window.innerHeight;
+      function resizeCanvas() {
+        canvas.width  = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      const PARTICLE_COUNT = 80;
+      const particles = [];
+
+      function createParticle() {
+        return {
+          x: Math.random() * canvas.width,
+          y: canvas.height + Math.random() * 100,
+          radius: Math.random() * 1.5 + 0.5,
+          speed: Math.random() * 0.5 + 0.2,
+          opacity: Math.random() * 0.4 + 0.1
+        };
+      }
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const p = createParticle();
+        p.y = Math.random() * canvas.height;
+        particles.push(p);
+      }
+
+      function animateParticles() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(255,255,255,' + p.opacity + ')';
+          ctx.fill();
+          p.y -= p.speed;
+          if (p.y < -10) {
+            Object.assign(p, createParticle());
+          }
+        });
+        requestAnimationFrame(animateParticles);
+      }
+      animateParticles();
     }
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
-
-    const PARTICLE_COUNT = 80;
-    const particles = [];
-
-    function createParticle() {
-      return {
-        x: Math.random() * canvas.width,
-        y: canvas.height + Math.random() * 100,
-        radius: Math.random() * 1.5 + 0.5,
-        speed: Math.random() * 0.5 + 0.2,
-        opacity: Math.random() * 0.4 + 0.1
-      };
-    }
-
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      const p = createParticle();
-      p.y = Math.random() * canvas.height;
-      particles.push(p);
-    }
-
-    function animateParticles() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      particles.forEach(p => {
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,' + p.opacity + ')';
-        ctx.fill();
-        p.y -= p.speed;
-        if (p.y < -10) {
-          Object.assign(p, createParticle());
-        }
-      });
-      requestAnimationFrame(animateParticles);
-    }
-    animateParticles();
 
     /* ───────────────────────────────────────
        NAVBAR SCROLL
@@ -1076,7 +1124,7 @@
     const navbar = document.getElementById('navbar');
     window.addEventListener('scroll', function() {
       navbar.classList.toggle('scrolled', window.scrollY > 50);
-    });
+    }, { passive: true });
 
     /* ───────────────────────────────────────
        SMOOTH SCROLL NAV LINKS
@@ -1175,19 +1223,21 @@
     statsObserver.observe(aboutSection);
 
     /* ───────────────────────────────────────
-       MAGNETIC BUTTONS
+       MAGNETIC BUTTONS (desktop only)
     ─────────────────────────────────────── */
-    document.querySelectorAll('.btn-primary, .btn-outline').forEach(function(btn) {
-      btn.addEventListener('mousemove', function(e) {
-        const rect = btn.getBoundingClientRect();
-        const dx   = e.clientX - (rect.left + rect.width  / 2);
-        const dy   = e.clientY - (rect.top  + rect.height / 2);
-        btn.style.transform = 'translate(' + (dx * 0.2) + 'px, ' + (dy * 0.2) + 'px)';
+    if (!isTouch) {
+      document.querySelectorAll('.btn-primary, .btn-outline').forEach(function(btn) {
+        btn.addEventListener('mousemove', function(e) {
+          const rect = btn.getBoundingClientRect();
+          const dx   = e.clientX - (rect.left + rect.width  / 2);
+          const dy   = e.clientY - (rect.top  + rect.height / 2);
+          btn.style.transform = 'translate(' + (dx * 0.2) + 'px, ' + (dy * 0.2) + 'px)';
+        });
+        btn.addEventListener('mouseleave', function() {
+          btn.style.transform = '';
+        });
       });
-      btn.addEventListener('mouseleave', function() {
-        btn.style.transform = '';
-      });
-    });
+    }
   </script>
 </body>
 </html>
